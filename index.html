@@ -693,10 +693,36 @@ async function callGemini(prompt) {
 async function callAPI(count, offset){
   const subj=D[aS], ch=aCh, isMAT=(aS==='mat');
   const diff='2 easy,5 medium,3 hard';
-  const prompt = isMAT
-    ? `Nepal CEE Mental Agility Test. Topic:"${ch.n}". Generate exactly ${count} genuine CEE-MAT MCQs (${diff}). Topics:${ch.t}. Tricky but solvable. Each concise: trick≤20w, solution≤30w, concept≤18w, trap≤18w, formula="". Output ONLY JSON array no markdown:[{"q":"","opts":["","","",""],"ans":0,"trick":"","formula":"","solution":"","concept":"","trap":"","diff":"easy|medium|hard","src":"CEE MAT|New|Classic"}]`
-    : `Nepal CEE exam MCQ. Subject:${subj.label} Chapter:"${ch.n}" (${aSec}). Generate exactly ${count} MCQs (${diff}). Topics:${ch.t}. CEE entrance level, plausible distractors, mix CEE Past/New/Classic. Concise: trick≤25w, formula≤15w, solution≤35w, concept≤20w, trap≤20w. Output ONLY JSON array no markdown:[{"q":"","opts":["","","",""],"ans":0,"trick":"","formula":"","solution":"","concept":"","trap":"","diff":"easy|medium|hard","src":"CEE Past|New|Classic"}]`;
 
+  let prompt;
+  if(isMAT){
+    prompt = 'Nepal CEE MAT. Topic:"' + ch.n + '". Generate ' + count + ' MCQs. ' +
+    'For each: q=question, opts=4 options array, ans=correct index 0-3. ' +
+    'solution=DETAILED: (1)Why correct answer is right with full logic. (2)Why EACH wrong option is wrong - explain all 3 wrong ones. (3)Memory trick or pattern recognition method. (4)Key CEE fact about this topic. ' +
+    'trick=fastest 1-line shortcut to identify answer. formula=key rule or pattern (empty if NA). ' +
+    'concept=related MAT topic. trap=most common student mistake. diff=easy or medium or hard. src=CEE MAT or New. ' +
+    'Output ONLY valid JSON array, no markdown, no extra text: ' +
+    '[{"q":"","opts":["","","",""],"ans":0,"trick":"","formula":"","solution":"","concept":"","trap":"","diff":"easy|medium|hard","src":"CEE MAT|New"}]';
+  } else {
+    prompt = 'Nepal CEE entrance exam. Subject:' + subj.label + ' Chapter:' + ch.n + '. Topics:' + ch.t + '. Generate ' + count + ' MCQs. ' +
+    'For EACH question provide: ' +
+    'q: question text with actual numbers/values for numericals. ' +
+    'opts: 4 plausible options. For numericals include common wrong calculation results as distractors. ' +
+    'ans: correct index 0-3. ' +
+    'solution: DETAILED 5-6 line explanation covering ALL: ' +
+    '(1) CORRECT ANSWER - Full step-by-step working. Show each calculation step for numericals. Full concept explanation for theory. ' +
+    '(2) WRONG OPTIONS - Explain specifically why each wrong option is incorrect. What misconception does it represent. ' +
+    '(3) 45-SEC TRICK - For numericals: fastest shortcut method like ratio trick, dimensional analysis, approximation, formula rearrangement, or elimination. For theory: mnemonic device. Example: FALSE FISH mnemonic = Silverfish(insect) Starfish(echinoderm) Cuttlefish(mollusca) Jellyfish(coelenterate). ' +
+    '(4) CEE KEY FACT - One important related fact frequently tested in CEE. ' +
+    'trick: One-line fastest 45-second solve method or instant-recall mnemonic. ' +
+    'formula: Exact formula with each variable meaning, OR classification rule for theory. ' +
+    'concept: Which other chapter or topic this connects to in CEE syllabus. ' +
+    'trap: The specific calculation error or conceptual mistake that leads to wrong answer. ' +
+    'diff: easy or medium or hard. ' +
+    'src: CEE Past or IOE Past or Classic or New. ' +
+    'Output ONLY valid JSON array, no markdown, no extra text: ' +
+    '[{"q":"","opts":["","","",""],"ans":0,"trick":"","formula":"","solution":"","concept":"","trap":"","diff":"easy|medium|hard","src":"CEE Past|Classic|New"}]';
+  }
   return await callGemini(prompt);
 }
 
@@ -1162,11 +1188,16 @@ async function startMockTest() {
       if(statusEl) statusEl.textContent = cfg.label + ' — batch ' + (bi+1) + '/' + cfg.batches.length + ' load garundai xa...';
       
       const subjectName = cfg.label.replace(/[^a-zA-Z ]/g,'');
-      const prompt = 'Nepal CEE entrance MCQ. Subject: ' + subjectName + '. Topic: ' + batch.topic + '. ' +
-        'Generate exactly ' + batch.n + ' MCQs. CEE level, plausible distractors, mix Easy/Medium/Hard. ' +
-        'Each field short: trick<=15w, formula<=12w, solution<=25w, concept<=15w, trap<=15w. ' +
-        'Output ONLY JSON array, no markdown: ' +
-        '[{"q":"","opts":["","","",""],"ans":0,"trick":"","formula":"","solution":"","concept":"","trap":"","diff":"easy|medium|hard","src":"CEE Past|Classic|New"}]';
+      const prompt = 'Nepal CEE entrance MCQ generator. Subject: ' + subjectName + '. Topic: ' + batch.topic + '. Generate exactly ' + batch.n + ' MCQs.' +
+        'For each question provide a JSON object with: ' +
+        'q: question. opts: 4 options array. ans: correct index 0-3. ' +
+        'solution: DETAILED 5-7 line explanation covering: (1) Why correct answer is right with full reasoning or calculation steps. (2) Why each wrong option is wrong. (3) 45-second trick for numericals OR mnemonic for theory. (4) Important CEE fact related to this topic. ' +
+        'trick: Fastest solve method - ratio trick, formula shortcut, or instant recall mnemonic. ' +
+        'formula: exact formula with meanings OR classification rule. ' +
+        'concept: related chapter or topic connection. ' +
+        'trap: specific mistake that gives wrong answer. ' +
+        'diff: easy or medium or hard. src: CEE Past or Classic or New. ' +
+        'Output ONLY JSON array, no markdown.';
       
       try {
         const qs = await callGemini(prompt);
@@ -1519,20 +1550,28 @@ function renderReview(filter) {
       q.trap     ? `<div class="rv-tip"><div class="rv-tl trap">🔴 Common Trap</div><div class="rv-tt">${q.trap}</div></div>` : '',
     ].join('');
 
-    cards += `<div class="rv-card ${cardClass}">
-      <div class="rv-top">
-        <div class="rv-badge ${status}">${statusLabel}</div>
-        <div class="rv-qtxt">${q.q || ''}</div>
-        <span class="rv-subj-tag" style="color:${cfg.color};background:${cfg.color}15;border-color:${cfg.color}35">${cfg.label} Q${localIdx+1}</span>
-      </div>
-      <div class="rv-opts">${opts}</div>
-      ${tips ? `<div class="rv-explain">${tips}</div>` : ''}
-    </div>`;
+    cards += '<div class="rv-card ' + cardClass + '">' +
+      '<div class="rv-top">' +
+        '<div class="rv-badge ' + status + '">' + statusLabel + '</div>' +
+        '<div class="rv-qtxt">' + (q.q || '') + '</div>' +
+        '<span class="rv-subj-tag" style="color:' + cfg.color + ';background:' + cfg.color + '15;border-color:' + cfg.color + '35">' + cfg.label + ' Q' + (localIdx+1) + '</span>' +
+      '</div>' +
+      '<div class="rv-opts">' + opts + '</div>' +
+      tips +
+    '</div>';
   });
 
   list.innerHTML = cards || `<div style="text-align:center;color:var(--gray);padding:30px;font-size:.84rem">
     Yo filter ma koi question xaina.
   </div>`;
+}
+
+
+function toggleRvSol(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.toggle('open');
+  btn.classList.toggle('open');
 }
 
 function filterReview(type, btn) {
@@ -1869,6 +1908,21 @@ const isStandalone=window.matchMedia('(display-mode:standalone)').matches||windo
 if(isIOS&&!isStandalone){setTimeout(()=>{if(!document.getElementById('install-banner')){const b=document.createElement('div');b.id='install-banner';b.innerHTML=`<div style="display:flex;align-items:center;gap:10px;flex:1"><span style="font-size:1.3rem">🍎</span><div><div style="font-weight:800;font-size:.82rem;color:#F5C518">iPhone Install: Safari → ⬆️ Share → Add to Home Screen</div></div></div><button onclick="dimBanner()" style="background:rgba(255,255,255,.08);color:#6B7694;border:none;border-radius:7px;width:28px;height:28px;cursor:pointer">✕</button>`;document.body.appendChild(b);}},2500);}
 window.addEventListener('appinstalled',()=>{showToast('🎉 MJO Science QAD installed! 🎉');dimBanner();});
 
+
+
+// ══ FILE:// DETECTION ══
+(function(){
+  if (window.location.protocol === 'file:') {
+    setTimeout(function() {
+      const warn = document.createElement('div');
+      warn.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#DC143C;color:#fff;text-align:center;padding:10px 16px;font-family:sans-serif;font-size:.84rem;font-weight:700;line-height:1.5;';
+      warn.innerHTML = '⚠️ Yo file local bata open gareko xa — API kaam gardaina!<br>' +
+        '<span style="font-weight:400">GitHub Pages URL bata open garnus: </span>' +
+        '<strong>https://HAJURKO-USERNAME.github.io/mjo-science</strong>';
+      document.body.prepend(warn);
+    }, 1500);
+  }
+})();
 
 // ══ CUSTOM CONFIRM MODAL ══
 let _confirmResolve = null;
@@ -2326,6 +2380,23 @@ body.light-mode .qad-title { color:#1A1F3A !important; }
   border-radius: 0 6px 6px 0; padding: 5px 9px; color: var(--gold2); margin-top: 3px;
 }
 
+
+/* ══ REVIEW SOLUTION TOGGLE ══ */
+.rv-sol-toggle {
+  width:100%; background:rgba(255,215,0,.06);
+  border:none; border-top:1px solid rgba(255,215,0,.15);
+  color:#FFD700; padding:9px 16px;
+  font-family:'DM Sans',sans-serif; font-size:.75rem; font-weight:700;
+  cursor:pointer; text-align:left;
+  display:flex; align-items:center; gap:7px;
+  transition:background .2s; letter-spacing:.3px;
+}
+.rv-sol-toggle:hover { background:rgba(255,215,0,.12); }
+.rv-sol-arrow { margin-left:auto; font-size:.7rem; transition:transform .25s; }
+.rv-sol-toggle.open .rv-sol-arrow { transform:rotate(180deg); }
+.rv-explain { display:none; }
+.rv-explain.open { display:block; }
+
 .result-close-btn { background:linear-gradient(135deg,var(--gold3),var(--gold)); color:var(--navy); border:none; border-radius:11px; padding:13px 28px; font-family:'DM Sans',sans-serif; font-size:.88rem; font-weight:800; cursor:pointer; margin-top:16px; width:100%; }
 
 /* ══ MOCK LOADING ══ */
@@ -2657,6 +2728,16 @@ body.light-mode .qad-title { color:#1A1F3A !important; }
       <button class="cm-btn confirm" id="cm-ok" onclick="resolveConfirm(true)">OK</button>
     </div>
   </div>
+</div>
+
+
+<!-- FOOTER -->
+<div style="text-align:center;padding:28px 20px 40px;background:var(--navy2);border-top:1px solid rgba(255,255,255,.06);margin-top:20px;">
+  <div style="font-family:'Playfair Display',serif;font-size:1rem;color:var(--gold);margin-bottom:4px;">MJO Science QAD</div>
+  <div style="font-size:.78rem;color:var(--gray);letter-spacing:.5px;">
+    Created by <strong style="color:var(--white)">MJO Bishal</strong> 🇳🇵
+  </div>
+  <div style="font-size:.68rem;color:rgba(255,255,255,.18);margin-top:6px;letter-spacing:1px;">CEE · Physics · Chemistry · Biology · MAT</div>
 </div>
 
 </body>
