@@ -343,6 +343,7 @@ body{background:var(--navy);color:var(--white);font-family:'DM Sans',sans-serif;
           <h2 id="ch-title"></h2>
           <div class="ch-meta" id="ch-meta"></div>
           <div class="tags" id="ch-tags"></div>
+      <div style="font-size:.68rem;color:rgba(255,140,50,.7);margin-top:6px;display:flex;align-items:center;gap:5px;">⚠️ AI generated — answers textbook bata verify garnus. Galat lagyo bhane ⚑ Report click garnus.</div>
         </div>
         <button class="gen-btn" id="gen-btn" onclick="generateMCQs()">✨ Generate Questions</button>
       </div>
@@ -779,7 +780,7 @@ function buildCard(q,idx,color){
     q.concept?`<div class="ts"><div class="tl con">🟣 Concept</div><div class="tt">${q.concept}</div></div>`:'',
     q.trap?`<div class="ts"><div class="tl trap">🔴 Trap</div><div class="tt">${q.trap}</div></div>`:'',
   ].join('');
-  c.innerHTML=`<div class="card-q"><div class="qnum" style="background:${color}">${idx+1}</div><div class="qtxt">${q.q||''}</div></div><div class="options" id="opts-${idx}">${opts}</div><div class="drow"><div class="dd ${diff}"></div><span style="text-transform:capitalize">${diff}</span><span class="stag">${q.src||'New'}</span></div><div class="reveal" id="rev-${idx}"><div id="badge-${idx}"></div>${tips}</div>`;
+  c.innerHTML=`<div class="card-q"><div class="qnum" style="background:${color}">${idx+1}</div><div class="qtxt">${q.q||''}</div></div><div class="options" id="opts-${idx}">${opts}</div><div class="drow"><div class="dd ${diff}"></div><span style="text-transform:capitalize">${diff}</span><span class="stag">${q.src||'New'}</span><button class="flag-btn" id="flag-${idx}" onclick="flagQ(${idx})" title="Wrong answer report garnus">⚑ Report</button></div><div class="reveal" id="rev-${idx}"><div id="badge-${idx}"></div>${tips}</div>`;
   return c;
 }
 
@@ -977,6 +978,25 @@ try { bookmarks = JSON.parse(localStorage.getItem('mjo_bookmarks') || '{}'); } c
 
 function saveBookmarks() {
   try { localStorage.setItem('mjo_bookmarks', JSON.stringify(bookmarks)); } catch(e) {}
+}
+
+
+// ══ FLAG WRONG ANSWER ══
+function flagQ(idx) {
+  const btn = document.getElementById('flag-' + idx);
+  if (!btn) return;
+  btn.classList.toggle('flagged');
+  const isFlagged = btn.classList.contains('flagged');
+  btn.textContent = isFlagged ? '⚑ Reported' : '⚑ Report';
+  
+  // Show toast
+  const t = document.createElement('div');
+  t.className = 'flag-toast';
+  t.textContent = isFlagged 
+    ? '⚑ Reported! AI le galti garna sakxa — textbook bata verify garnus.' 
+    : 'Report hatayeko.';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
 }
 
 function toggleBookmark(idx) {
@@ -2396,6 +2416,25 @@ body.light-mode .qad-title { color:#1A1F3A !important; }
 .rv-sol-toggle.open .rv-sol-arrow { transform:rotate(180deg); }
 .rv-explain { display:none; }
 .rv-explain.open { display:block; }
+
+
+/* ══ FLAG WRONG ANSWER ══ */
+.flag-btn {
+  background:none; border:none; cursor:pointer;
+  font-size:.78rem; color:var(--gray); padding:3px 7px;
+  border-radius:6px; transition:all .2s; margin-left:auto;
+  font-family:'DM Sans',sans-serif; display:flex; align-items:center; gap:4px;
+}
+.flag-btn:hover { background:rgba(255,77,94,.1); color:var(--red); }
+.flag-btn.flagged { color:var(--red); background:rgba(255,77,94,.1); }
+.flag-toast {
+  position:fixed; bottom:70px; left:50%; transform:translateX(-50%);
+  background:rgba(255,77,94,.15); border:1px solid rgba(255,77,94,.3);
+  color:var(--red); padding:9px 18px; border-radius:10px;
+  font-size:.78rem; font-weight:700; z-index:999;
+  animation:tin .25s ease; white-space:nowrap;
+  box-shadow:0 4px 20px rgba(0,0,0,.4);
+}
 
 .result-close-btn { background:linear-gradient(135deg,var(--gold3),var(--gold)); color:var(--navy); border:none; border-radius:11px; padding:13px 28px; font-family:'DM Sans',sans-serif; font-size:.88rem; font-weight:800; cursor:pointer; margin-top:16px; width:100%; }
 
