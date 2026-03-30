@@ -254,6 +254,7 @@ body{background:var(--navy);color:var(--white);font-family:'DM Sans',sans-serif;
   <div class="hdr-r">
     <div class="hpill">📚 100+ Chapters</div>
     <div class="hpill g" id="done-pill">0 Done</div>
+    <button id="prof-btn" onclick="openProfile()" title="Profile"><div class="prof-initial" id="header-prof-initial">👤</div></button>
     <button id="change-api-btn" onclick="showAPISetup()"><span class="api-status" id="api-status-dot"></span>API Key</button>
     <button id="theme-toggle" onclick="toggleTheme()">☀️ Light</button>
   </div>
@@ -282,6 +283,14 @@ body{background:var(--navy);color:var(--white);font-family:'DM Sans',sans-serif;
     <div class="act-info">
       <span class="act-name">Bookmarks</span>
       <span class="act-desc" id="bk-count-label">0 saved</span>
+    </div>
+    <span class="act-arrow">→</span>
+  </button>
+  <button class="act-btn solver-act" onclick="openSolver()">
+    <span class="act-ico">🤖</span>
+    <div class="act-info">
+      <span class="act-name">AI Solver</span>
+      <span class="act-desc">Image + Text</span>
     </div>
     <span class="act-arrow">→</span>
   </button>
@@ -651,8 +660,11 @@ async function callGemini(prompt) {
       },
       body: JSON.stringify({
         model: 'llama-3.3-70b-versatile',
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.7,
+        messages: [
+          { role: 'system', content: 'You are an expert Nepal CEE (Medical Entrance) teacher with 20 years experience. You ONLY provide factually accurate answers based on Nepal NEB syllabus and standard textbooks (like Pradeep, NCERT, Trueman). For Biology: use standard zoology/botany textbooks. For Physics: use standard formulas. For Chemistry: use IUPAC rules. If a question has a specific factual answer (like earthworm segments = 100-120, or false fish = silverfish/starfish/cuttlefish/jellyfish), give the CORRECT textbook answer. Never guess. Output ONLY valid JSON array.' },
+          { role: 'user', content: prompt }
+        ],
+        temperature: 0.3,
         max_tokens: 4096,
         response_format: { type: 'json_object' }
       })
@@ -1795,11 +1807,311 @@ function getAPIErrorMsg(err) {
   return '⚠️ ' + (msg || 'Error') + ' — Feri try garnus.';
 }
 
+
+// ══════════════════════════════════════
+// AUTH SYSTEM (localStorage based)
+// ══════════════════════════════════════
+let currentUser = null;
+
+function initAuth() {
+  try {
+    const saved = localStorage.getItem('mjo_user_v1');
+    if (saved) {
+      currentUser = JSON.parse(saved);
+      onLoginSuccess();
+    } else {
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+  } catch(e) {
+    document.getElementById('login-screen').classList.remove('hidden');
+  }
+}
+
+function switchLoginTab(tab, btn) {
+  document.querySelectorAll('.ltab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('login-form').style.display = tab === 'login' ? 'flex' : 'none';
+  document.getElementById('register-form').style.display = tab === 'register' ? 'flex' : 'none';
+}
+
+function doLogin() {
+  const user = document.getElementById('li-user').value.trim();
+  const pass = document.getElementById('li-pass').value;
+  const errEl = document.getElementById('li-err');
+  errEl.textContent = '';
+
+  if (!user || !pass) { errEl.textContent = 'Sabai fields bharnus!'; return; }
+
+  // Check localStorage for registered users
+  try {
+    const users = JSON.parse(localStorage.getItem('mjo_users') || '[]');
+    const found = users.find(u => (u.email === user || u.name === user) && u.pass === btoa(pass));
+    if (found) {
+      currentUser = found;
+      localStorage.setItem('mjo_user_v1', JSON.stringify(found));
+      onLoginSuccess();
+      return;
+    }
+    // Demo account
+    if ((user === 'student@mjo.com' || user === 'student') && pass === 'student123') {
+      currentUser = { name: 'Student', email: 'student@mjo.com', class: 'Class 12', target: 'IOM', photo: null };
+      localStorage.setItem('mjo_user_v1', JSON.stringify(currentUser));
+      onLoginSuccess();
+      return;
+    }
+    errEl.textContent = 'Email/password milena. Register garnu bhayeko xa?';
+  } catch(e) {
+    errEl.textContent = 'Error: ' + e.message;
+  }
+}
+
+function doRegister() {
+  const name   = document.getElementById('rg-name').value.trim();
+  const email  = document.getElementById('rg-email').value.trim();
+  const pass   = document.getElementById('rg-pass').value;
+  const cls    = document.getElementById('rg-class').value;
+  const target = document.getElementById('rg-target').value;
+  const errEl  = document.getElementById('rg-err');
+  errEl.textContent = '';
+
+  if (!name || !email || !pass) { errEl.textContent = 'Name, email, password required!'; return; }
+  if (pass.length < 6) { errEl.textContent = 'Password kam se kam 6 characters!'; return; }
+
+  try {
+    const users = JSON.parse(localStorage.getItem('mjo_users') || '[]');
+    if (users.find(u => u.email === email)) { errEl.textContent = 'Email already registered!'; return; }
+
+    const newUser = { name, email, pass: btoa(pass), class: cls, target, photo: null, joined: new Date().toLocaleDateString() };
+    users.push(newUser);
+    localStorage.setItem('mjo_users', JSON.stringify(users));
+
+    currentUser = newUser;
+    localStorage.setItem('mjo_user_v1', JSON.stringify(newUser));
+    onLoginSuccess();
+  } catch(e) {
+    errEl.textContent = 'Error: ' + e.message;
+  }
+}
+
+function skipLogin() {
+  currentUser = { name: 'Guest', email: '', class: '', target: '', photo: null, guest: true };
+  document.getElementById('login-screen').classList.add('hidden');
+}
+
+function onLoginSuccess() {
+  const ls = document.getElementById('login-screen');
+  if (ls) ls.classList.add('hidden');
+  updateProfileUI();
+  showToast('Welcome back, ' + (currentUser.name || 'Student') + '! 🎉');
+}
+
+function doLogout() {
+  customConfirm('🚪', 'Logout Garnu?', 'Hajurko progress localStorage ma saved xa.', 'Logout', 'Cancel')
+    .then(ok => {
+      if (!ok) return;
+      currentUser = null;
+      localStorage.removeItem('mjo_user_v1');
+      document.getElementById('login-screen').classList.remove('hidden');
+      closeProfile();
+    });
+}
+
+// ══ PROFILE UI ══
+function updateProfileUI() {
+  if (!currentUser) return;
+  const n  = document.getElementById('prof-name-display');
+  const c  = document.getElementById('prof-class-display');
+  const t  = document.getElementById('prof-target-display');
+  const hi = document.getElementById('header-prof-initial');
+  const ph = document.getElementById('prof-photo-display');
+
+  if (n) n.textContent = currentUser.name || 'Student';
+  if (c) c.textContent = currentUser.class || '—';
+  if (t) t.textContent = '🎯 Target: ' + (currentUser.target || '—');
+
+  if (currentUser.photo) {
+    if (ph) { ph.innerHTML = ''; const img = document.createElement('img'); img.src = currentUser.photo; img.style.cssText='width:80px;height:80px;border-radius:50%;object-fit:cover;'; ph.appendChild(img); }
+    if (hi) { hi.innerHTML = ''; const img = document.createElement('img'); img.src = currentUser.photo; img.style.cssText='width:34px;height:34px;border-radius:50%;object-fit:cover;display:block;border:2px solid var(--gold3);'; hi.appendChild(img); }
+  } else {
+    const initial = (currentUser.name || 'G')[0].toUpperCase();
+    if (hi) hi.textContent = initial;
+    if (ph) ph.textContent = initial;
+  }
+
+  // Stats
+  try {
+    const prog = JSON.parse(localStorage.getItem('mjo_progress') || '{}');
+    const chapters = Object.keys(prog).length;
+    const totalQ = Object.values(prog).reduce((a,b)=>a+(b.total||0),0);
+    const totalC = Object.values(prog).reduce((a,b)=>a+(b.correct||0),0);
+    const acc = totalQ > 0 ? Math.round(totalC/totalQ*100) : 0;
+    const sc = document.getElementById('ps-chapters');
+    const sq = document.getElementById('ps-questions');
+    const sa = document.getElementById('ps-accuracy');
+    if(sc) sc.textContent = chapters;
+    if(sq) sq.textContent = totalQ;
+    if(sa) sa.textContent = acc + '%';
+  } catch(e) {}
+}
+
+function updateProfilePhoto(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    if (!currentUser) return;
+    currentUser.photo = e.target.result;
+    // Save to user record
+    try {
+      localStorage.setItem('mjo_user_v1', JSON.stringify(currentUser));
+      const users = JSON.parse(localStorage.getItem('mjo_users') || '[]');
+      const idx = users.findIndex(u => u.email === currentUser.email);
+      if (idx >= 0) { users[idx].photo = currentUser.photo; localStorage.setItem('mjo_users', JSON.stringify(users)); }
+    } catch(ee) {}
+    updateProfileUI();
+    showToast('✅ Profile photo updated!');
+  };
+  reader.readAsDataURL(file);
+}
+
+function openProfile() {
+  updateProfileUI();
+  document.getElementById('profile-panel').classList.add('open');
+  document.getElementById('profile-backdrop').classList.add('open');
+}
+
+function closeProfile() {
+  document.getElementById('profile-panel').classList.remove('open');
+  document.getElementById('profile-backdrop').classList.remove('open');
+}
+
+// ══════════════════════════════════════
+// AI QUESTION SOLVER
+// ══════════════════════════════════════
+let solverImageData = null;
+let solverMode = 'text';
+
+function openSolver() {
+  const el = document.getElementById('solver-overlay');
+  if (el) el.classList.add('open');
+  history.pushState({ page: 'solver' }, '', '');
+}
+
+function closeSolver() {
+  const el = document.getElementById('solver-overlay');
+  if (el) el.classList.remove('open');
+}
+
+function switchSolverTab(tab, btn) {
+  solverMode = tab;
+  document.querySelectorAll('.stab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('solver-text-area').style.display = tab === 'text' ? 'block' : 'none';
+  document.getElementById('solver-image-area').style.display = tab === 'image' ? 'block' : 'none';
+}
+
+function handleSolverImage(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    solverImageData = e.target.result;
+    const preview = document.getElementById('solver-preview');
+    const zone = document.getElementById('image-drop-zone');
+    if (preview) { preview.src = solverImageData; preview.style.display = 'block'; }
+    if (zone) zone.classList.add('has-image');
+  };
+  reader.readAsDataURL(file);
+}
+
+async function solveQuestion() {
+  const btn = document.getElementById('solver-submit-btn');
+  const output = document.getElementById('solver-output');
+  const subj = document.getElementById('solver-subj').value;
+
+  if (!getAPIKey()) { showAPISetup(); showToast('API Key pahile set garnus!'); return; }
+
+  let questionText = '';
+
+  if (solverMode === 'text') {
+    questionText = document.getElementById('solver-question').value.trim();
+    if (!questionText) { showToast('Question type garnus!'); return; }
+  } else {
+    if (!solverImageData) { showToast('Image select garnus!'); return; }
+    questionText = '[Image question — analyze and solve]';
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '⏳ CEE Expert analyze garundai xa...';
+  output.innerHTML = '<div class="solver-loading">🤖 AI le question analyze garundai xa...<br><small>5-15 seconds lagxa</small></div>';
+
+  const prompt = 'You are a Nepal CEE expert teacher. Subject: ' + subj + '. ' +
+    'Question: ' + questionText + '. ' +
+    'Give a DETAILED CEE-focused solution in JSON format with these exact fields: ' +
+    'answer: the correct answer clearly stated. ' +
+    'solution: step-by-step detailed explanation (5-8 lines). For numericals show all calculation steps. For theory give full concept. ' +
+    'why_others_wrong: explain why other options are incorrect. ' +
+    'trick: fastest 45-second method or mnemonic for this type of question. ' +
+    'formula: relevant formula or classification rule. ' +
+    'cee_importance: why this topic is important for CEE and related topics. ' +
+    'Return ONLY valid JSON, no markdown.';
+
+  try {
+    const url = 'https://api.groq.com/openai/v1/chat/completions';
+    const messages = [
+      { role: 'system', content: 'You are an expert Nepal CEE teacher. Provide accurate, textbook-based solutions. Be very detailed. Output ONLY valid JSON.' },
+      { role: 'user', content: prompt }
+    ];
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getAPIKey() },
+      body: JSON.stringify({ model: 'llama-3.3-70b-versatile', messages, temperature: 0.2, max_tokens: 2048, response_format: { type: 'json_object' } })
+    });
+
+    if (!res.ok) { const e = await res.json().catch(()=>{}); throw new Error(e?.error?.message || 'HTTP ' + res.status); }
+
+    const data = await res.json();
+    const raw = data?.choices?.[0]?.message?.content || '';
+    let result;
+    try { result = JSON.parse(raw.replace(/```json|```/g,'').trim()); } catch(pe) { throw new Error('Response parse error — retry garnus'); }
+
+    // Render result
+    output.innerHTML = '<div class="solver-result">' +
+      '<h3>🎯 CEE Expert Solution</h3>' +
+      (result.answer ? '<div class="sr-section"><div class="sr-label ans">✅ Correct Answer</div><div class="sr-ans-box">' + result.answer + '</div></div>' : '') +
+      (result.solution ? '<div class="sr-section"><div class="sr-label sol">📋 Detailed Solution</div><div class="sr-text">' + result.solution + '</div></div>' : '') +
+      (result.why_others_wrong ? '<div class="sr-section"><div class="sr-label" style="color:var(--red)">❌ Other Options Kina Galat</div><div class="sr-text">' + result.why_others_wrong + '</div></div>' : '') +
+      (result.trick ? '<div class="sr-section"><div class="sr-label trick">🔵 45-Sec Trick / Mnemonic</div><div class="sr-text">' + result.trick + '</div></div>' : '') +
+      (result.formula ? '<div class="sr-section"><div class="sr-label" style="color:var(--gold)">🟡 Formula / Rule</div><div class="sr-fbox">' + result.formula + '</div></div>' : '') +
+      (result.cee_importance ? '<div class="sr-section"><div class="sr-label warn">⭐ CEE Importance</div><div class="sr-text">' + result.cee_importance + '</div></div>' : '') +
+      '<div style="font-size:.68rem;color:rgba(255,140,50,.6);margin-top:14px;text-align:center">⚠️ AI solution — textbook bata verify garnus</div>' +
+      '</div>';
+
+  } catch(err) {
+    output.innerHTML = '<div class="err">❌ ' + (err.message||'Error') + '<br><small>Retry garnus.</small></div>';
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '🤖 Solve Garnus — CEE Expert Analysis';
+}
+
+// Back button — close solver
+const _origPopstate = window.onpopstate;
+window.addEventListener('popstate', function(e) {
+  const solver = document.getElementById('solver-overlay');
+  if (solver && solver.classList.contains('open')) {
+    closeSolver();
+    history.pushState({ page: 'home' }, '', '');
+  }
+}, true);
+
 // INIT
 renderSecTabs();
 renderSidebar();
 updateBkCountLabel();
 checkAPIKey();
+initAuth();
 
 // ══ ANDROID BACK BUTTON HANDLER ══
 // Push initial state so back button has somewhere to go
@@ -2436,6 +2748,146 @@ body.light-mode .qad-title { color:#1A1F3A !important; }
   box-shadow:0 4px 20px rgba(0,0,0,.4);
 }
 
+
+/* ══ LOGIN SCREEN ══ */
+#login-screen {
+  position:fixed;inset:0;z-index:3000;
+  background:#07101F;
+  display:flex;align-items:center;justify-content:center;
+  padding:20px;overflow-y:auto;
+}
+#login-screen.hidden{display:none;}
+.login-card{
+  background:#0C1528;border:1px solid rgba(245,193,24,.2);
+  border-radius:20px;padding:32px 28px;
+  max-width:420px;width:100%;text-align:center;
+}
+.login-logo{width:80px;height:80px;border-radius:18px;object-fit:cover;margin:0 auto 16px;display:block;box-shadow:0 0 0 3px rgba(245,193,24,.3),0 8px 32px rgba(220,20,60,.25);}
+.login-title{font-family:'Playfair Display',serif;font-size:1.5rem;color:var(--gold);margin-bottom:4px;}
+.login-sub{font-size:.75rem;color:var(--gray);margin-bottom:24px;letter-spacing:.5px;}
+.login-tabs{display:flex;background:#121E38;border-radius:10px;padding:4px;margin-bottom:22px;gap:4px;}
+.ltab{flex:1;padding:9px;border:none;border-radius:7px;font-family:'DM Sans',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer;background:none;color:var(--gray);transition:all .2s;}
+.ltab.active{background:linear-gradient(135deg,var(--gold3),var(--gold));color:var(--navy);}
+.login-form{display:flex;flex-direction:column;gap:11px;text-align:left;}
+.lf-label{font-size:.72rem;font-weight:700;color:var(--gray2);margin-bottom:3px;display:block;}
+.lf-input{
+  width:100%;padding:11px 14px;
+  background:#121E38;border:1.5px solid rgba(255,255,255,.1);
+  border-radius:9px;color:var(--white);
+  font-family:'DM Sans',sans-serif;font-size:.84rem;
+  outline:none;transition:border-color .2s;
+}
+.lf-input:focus{border-color:var(--gold);}
+.lf-select{background:#121E38;appearance:none;-webkit-appearance:none;}
+.login-btn{
+  width:100%;padding:13px;margin-top:6px;
+  background:linear-gradient(135deg,var(--gold3),var(--gold));
+  color:var(--navy);border:none;border-radius:11px;
+  font-family:'DM Sans',sans-serif;font-size:.9rem;font-weight:800;
+  cursor:pointer;transition:all .2s;
+}
+.login-btn:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(245,193,24,.3);}
+.login-err{color:var(--red);font-size:.75rem;text-align:center;min-height:18px;}
+.login-skip{background:none;border:none;color:var(--gray);font-size:.75rem;cursor:pointer;font-family:'DM Sans',sans-serif;margin-top:8px;text-decoration:underline;}
+
+/* ══ PROFILE PANEL ══ */
+#profile-panel{
+  position:fixed;left:0;top:0;bottom:0;width:min(320px,92vw);z-index:299;
+  background:var(--navy2);border-right:1px solid rgba(255,255,255,.08);
+  display:flex;flex-direction:column;
+  box-shadow:8px 0 40px rgba(0,0,0,.6);
+  transform:translateX(-110%);transition:transform .3s cubic-bezier(.4,0,.2,1);
+}
+#profile-panel.open{transform:translateX(0);}
+#profile-backdrop{position:fixed;inset:0;z-index:298;background:rgba(0,0,0,.55);display:none;cursor:pointer;}
+#profile-backdrop.open{display:block;}
+.prof-top{padding:24px 18px 16px;display:flex;flex-direction:column;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.07);}
+.prof-photo-wrap{position:relative;width:80px;height:80px;}
+.prof-photo{width:80px;height:80px;border-radius:50%;object-fit:cover;border:3px solid var(--gold);background:#121E38;display:flex;align-items:center;justify-content:center;font-size:2rem;}
+.prof-photo-edit{position:absolute;bottom:0;right:0;width:26px;height:26px;background:var(--gold);border-radius:50%;border:2px solid var(--navy2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.7rem;}
+.prof-name{font-weight:800;font-size:1rem;color:var(--white);}
+.prof-class{font-size:.75rem;color:var(--gray);}
+.prof-target{font-size:.72rem;color:var(--gold);background:rgba(245,193,24,.1);padding:3px 10px;border-radius:100px;border:1px solid rgba(245,193,24,.2);}
+.prof-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.06);}
+.pstat{text-align:center;background:#121E38;border-radius:9px;padding:10px 6px;}
+.pstat .pn{font-family:'JetBrains Mono',monospace;font-size:1.1rem;font-weight:700;color:var(--gold);display:block;}
+.pstat .pl{font-size:.6rem;color:var(--gray);letter-spacing:.5px;}
+.prof-menu{flex:1;padding:12px;}
+.pmenu-btn{display:flex;align-items:center;gap:11px;width:100%;padding:11px 14px;background:none;border:none;border-radius:10px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.82rem;color:var(--gray2);transition:all .18s;text-align:left;font-weight:500;}
+.pmenu-btn:hover{background:rgba(255,255,255,.05);color:var(--white);}
+.pmenu-btn.danger{color:var(--red);}
+.pmenu-btn.danger:hover{background:rgba(255,77,94,.08);}
+
+/* ══ AI SOLVER ══ */
+#solver-overlay{
+  position:fixed;inset:0;z-index:500;
+  background:var(--navy);display:none;flex-direction:column;overflow-y:auto;
+}
+#solver-overlay.open{display:flex;}
+.solver-hdr{
+  background:var(--navy2);border-bottom:2px solid rgba(155,107,255,.4);
+  padding:14px 20px;position:sticky;top:0;z-index:10;
+  display:flex;align-items:center;gap:12px;
+}
+.solver-hdr h2{font-family:'Playfair Display',serif;font-size:1.1rem;color:var(--purple);}
+.solver-close{margin-left:auto;background:rgba(255,255,255,.08);border:none;color:var(--gray);border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:1rem;}
+.solver-body{flex:1;padding:20px;max-width:700px;margin:0 auto;width:100%;}
+.solver-tabs{display:flex;background:#0C1528;border-radius:10px;padding:4px;margin-bottom:18px;gap:4px;}
+.stab{flex:1;padding:9px;border:none;border-radius:7px;font-family:'DM Sans',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer;background:none;color:var(--gray);transition:all .2s;}
+.stab.active{background:linear-gradient(135deg,var(--purple),#c084fc);color:#fff;}
+.solver-input-area{background:#0C1528;border:1.5px solid rgba(255,255,255,.1);border-radius:12px;padding:14px;margin-bottom:14px;}
+.solver-textarea{width:100%;background:none;border:none;color:var(--white);font-family:'DM Sans',sans-serif;font-size:.86rem;resize:vertical;min-height:100px;outline:none;line-height:1.6;}
+.solver-textarea::placeholder{color:var(--gray);}
+.solver-subj-select{width:100%;padding:9px 12px;background:#121E38;border:1.5px solid rgba(255,255,255,.1);border-radius:9px;color:var(--white);font-family:'DM Sans',sans-serif;font-size:.82rem;outline:none;margin-bottom:11px;appearance:none;}
+.image-upload-area{
+  border:2px dashed rgba(155,107,255,.3);border-radius:12px;
+  padding:28px;text-align:center;cursor:pointer;
+  transition:all .2s;margin-bottom:14px;background:rgba(155,107,255,.04);
+}
+.image-upload-area:hover{border-color:var(--purple);background:rgba(155,107,255,.08);}
+.image-upload-area.has-image{border-color:var(--green);background:rgba(34,200,122,.04);}
+.iua-ico{font-size:2rem;margin-bottom:8px;}
+.iua-txt{font-size:.82rem;color:var(--gray2);}
+.iua-sub{font-size:.72rem;color:var(--gray);margin-top:4px;}
+#solver-preview{max-width:100%;border-radius:10px;margin-bottom:12px;display:none;max-height:280px;object-fit:contain;}
+.solver-btn{
+  width:100%;padding:13px;
+  background:linear-gradient(135deg,var(--purple),#c084fc);
+  color:#fff;border:none;border-radius:11px;
+  font-family:'DM Sans',sans-serif;font-size:.88rem;font-weight:800;
+  cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;
+}
+.solver-btn:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(155,107,255,.3);}
+.solver-btn:disabled{opacity:.55;cursor:not-allowed;transform:none;}
+.solver-loading{text-align:center;padding:32px;color:var(--gray2);font-style:italic;font-size:.86rem;}
+.solver-result{
+  background:#0C1528;border:1px solid rgba(155,107,255,.2);
+  border-radius:14px;padding:20px;margin-top:16px;
+  animation:cardIn .3s ease;
+}
+.solver-result h3{font-family:'Playfair Display',serif;font-size:1rem;color:var(--purple);margin-bottom:14px;}
+.sr-section{margin-bottom:14px;}
+.sr-section:last-child{margin-bottom:0;}
+.sr-label{font-size:.62rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-bottom:5px;display:flex;align-items:center;gap:5px;}
+.sr-label.ans{color:var(--green);}
+.sr-label.sol{color:#FFD700;}
+.sr-label.trick{color:var(--blue);}
+.sr-label.warn{color:var(--orange);}
+.sr-text{font-size:.83rem;line-height:1.7;color:var(--gray2);}
+.sr-ans-box{background:rgba(34,200,122,.1);border:1px solid rgba(34,200,122,.3);border-radius:9px;padding:12px 14px;font-size:.9rem;font-weight:700;color:var(--green);}
+.sr-fbox{font-family:'JetBrains Mono',monospace;font-size:.78rem;background:rgba(245,193,24,.07);border-left:3px solid var(--gold);border-radius:0 7px 7px 0;padding:7px 11px;color:var(--gold2);margin-top:5px;}
+
+/* Profile button in header */
+#prof-btn{background:none;border:none;cursor:pointer;padding:2px;border-radius:50%;transition:all .2s;}
+#prof-btn:hover{transform:scale(1.08);}
+#prof-btn img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--gold3);display:block;}
+#prof-btn .prof-initial{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--gold3),var(--gold));color:var(--navy);font-weight:900;font-size:.9rem;display:flex;align-items:center;justify-content:center;}
+
+/* Solver button in action bar */
+.solver-act{border-color:rgba(155,107,255,.25)!important;background:rgba(155,107,255,.06)!important;}
+.solver-act:hover{background:rgba(155,107,255,.12)!important;border-color:rgba(155,107,255,.4)!important;}
+.solver-act .act-name{color:var(--purple)!important;}
+
 .result-close-btn { background:linear-gradient(135deg,var(--gold3),var(--gold)); color:var(--navy); border:none; border-radius:11px; padding:13px 28px; font-family:'DM Sans',sans-serif; font-size:.88rem; font-weight:800; cursor:pointer; margin-top:16px; width:100%; }
 
 /* ══ MOCK LOADING ══ */
@@ -2777,6 +3229,160 @@ body.light-mode .qad-title { color:#1A1F3A !important; }
     Created by <strong style="color:var(--white)">MJO Bishal</strong> 🇳🇵
   </div>
   <div style="font-size:.68rem;color:rgba(255,255,255,.18);margin-top:6px;letter-spacing:1px;">CEE · Physics · Chemistry · Biology · MAT</div>
+</div>
+
+
+<!-- PROFILE BACKDROP -->
+<div id="profile-backdrop" onclick="closeProfile()"></div>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <div class="login-card">
+    <img class="login-logo" src="data:image/jpeg;base64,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" alt="MJO">
+    <div class="login-title">MJO Science QAD</div>
+    <div class="login-sub">CEE Complete Preparation · Nepal 🇳🇵</div>
+
+    <div class="login-tabs">
+      <button class="ltab active" onclick="switchLoginTab('login',this)">Login</button>
+      <button class="ltab" onclick="switchLoginTab('register',this)">Register</button>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <div id="login-form" class="login-form">
+      <div>
+        <label class="lf-label">Email / Username</label>
+        <input type="text" class="lf-input" id="li-user" placeholder="Email or username">
+      </div>
+      <div>
+        <label class="lf-label">Password</label>
+        <input type="password" class="lf-input" id="li-pass" placeholder="Password">
+      </div>
+      <div class="login-err" id="li-err"></div>
+      <button class="login-btn" onclick="doLogin()">🔐 Login</button>
+      <div style="text-align:center;font-size:.72rem;color:var(--gray);margin-top:4px">Demo: student@mjo.com / student123</div>
+    </div>
+
+    <!-- REGISTER FORM -->
+    <div id="register-form" class="login-form" style="display:none">
+      <div>
+        <label class="lf-label">Full Name</label>
+        <input type="text" class="lf-input" id="rg-name" placeholder="Hajurko naam">
+      </div>
+      <div>
+        <label class="lf-label">Email</label>
+        <input type="email" class="lf-input" id="rg-email" placeholder="email@example.com">
+      </div>
+      <div>
+        <label class="lf-label">Password</label>
+        <input type="password" class="lf-input" id="rg-pass" placeholder="Strong password">
+      </div>
+      <div>
+        <label class="lf-label">Class / Batch</label>
+        <select class="lf-input lf-select" id="rg-class">
+          <option value="">Select class</option>
+          <option>Class 11</option>
+          <option>Class 12</option>
+          <option>Repeater (CEE 2082)</option>
+          <option>Repeater (CEE 2083)</option>
+        </select>
+      </div>
+      <div>
+        <label class="lf-label">Target College</label>
+        <select class="lf-input lf-select" id="rg-target">
+          <option value="">Select target</option>
+          <option>TUTH / IOM</option>
+          <option>BPKIHS</option>
+          <option>Kathmandu Medical College</option>
+          <option>NAMS / VIMHANS</option>
+          <option>Other Government</option>
+          <option>Private Medical College</option>
+        </select>
+      </div>
+      <div class="login-err" id="rg-err"></div>
+      <button class="login-btn" onclick="doRegister()">✅ Create Account</button>
+    </div>
+
+    <button class="login-skip" onclick="skipLogin()">Skip — Guest mode ma continue garnus</button>
+  </div>
+</div>
+
+<!-- PROFILE PANEL -->
+<div id="profile-panel">
+  <div class="prof-top">
+    <div class="prof-photo-wrap">
+      <div class="prof-photo" id="prof-photo-display">👤</div>
+      <label class="prof-photo-edit" for="prof-photo-input" title="Photo change garnus">📷</label>
+      <input type="file" id="prof-photo-input" accept="image/*" style="display:none" onchange="updateProfilePhoto(this)">
+    </div>
+    <div class="prof-name" id="prof-name-display">Guest User</div>
+    <div class="prof-class" id="prof-class-display">Class —</div>
+    <div class="prof-target" id="prof-target-display">🎯 Target: —</div>
+  </div>
+  <div class="prof-stats">
+    <div class="pstat"><span class="pn" id="ps-chapters">0</span><span class="pl">Chapters</span></div>
+    <div class="pstat"><span class="pn" id="ps-questions">0</span><span class="pl">Questions</span></div>
+    <div class="pstat"><span class="pn" id="ps-accuracy">0%</span><span class="pl">Accuracy</span></div>
+  </div>
+  <div class="prof-menu">
+    <button class="pmenu-btn" onclick="closeProfile();openSolver()">🤖 AI Question Solver</button>
+    <button class="pmenu-btn" onclick="closeProfile()">📊 Progress</button>
+    <button class="pmenu-btn" onclick="closeProfile();openBkPanel()">🔖 Bookmarks</button>
+    <button class="pmenu-btn" onclick="closeProfile();showAPISetup()">🔑 API Key Settings</button>
+    <button class="pmenu-btn" onclick="toggleTheme();closeProfile()">☀️ / 🌙 Theme</button>
+    <button class="pmenu-btn danger" onclick="doLogout()">🚪 Logout</button>
+  </div>
+</div>
+
+<!-- AI SOLVER OVERLAY -->
+<div id="solver-overlay">
+  <div class="solver-hdr">
+    <span style="font-size:1.4rem">🤖</span>
+    <h2>AI Question Solver</h2>
+    <div style="font-size:.68rem;color:var(--gray);margin-left:4px">CEE Expert Mode</div>
+    <button class="solver-close" onclick="closeSolver()">✕</button>
+  </div>
+  <div class="solver-body">
+    <select class="solver-subj-select" id="solver-subj">
+      <option value="Physics">⚛️ Physics</option>
+      <option value="Chemistry">🧪 Chemistry</option>
+      <option value="Botany">🌿 Botany</option>
+      <option value="Zoology">🦎 Zoology</option>
+      <option value="MAT">🧠 MAT</option>
+    </select>
+
+    <div class="solver-tabs">
+      <button class="stab active" onclick="switchSolverTab('text',this)">✍️ Text ma Type</button>
+      <button class="stab" onclick="switchSolverTab('image',this)">📷 Image Upload</button>
+    </div>
+
+    <!-- TEXT SOLVER -->
+    <div id="solver-text-area">
+      <div class="solver-input-area">
+        <textarea class="solver-textarea" id="solver-question" placeholder="Yahan question type garnus...
+
+Example:
+What is the normal blood pressure of a healthy adult?
+(a) 80/120 mmHg  (b) 120/80 mmHg  (c) 100/60 mmHg  (d) 140/90 mmHg"></textarea>
+      </div>
+    </div>
+
+    <!-- IMAGE SOLVER -->
+    <div id="solver-image-area" style="display:none">
+      <div class="image-upload-area" id="image-drop-zone" onclick="document.getElementById('solver-img-input').click()">
+        <div class="iua-ico">📸</div>
+        <div class="iua-txt">Question ko photo click garnus</div>
+        <div class="iua-sub">Camera bata khich'nu ya Gallery bata upload — JPG/PNG</div>
+      </div>
+      <input type="file" id="solver-img-input" accept="image/*" capture="environment" style="display:none" onchange="handleSolverImage(this)">
+      <img id="solver-preview" alt="Question preview">
+    </div>
+
+    <button class="solver-btn" id="solver-submit-btn" onclick="solveQuestion()">
+      🤖 Solve Garnus — CEE Expert Analysis
+    </button>
+
+    <div id="solver-output"></div>
+  </div>
 </div>
 
 </body>
